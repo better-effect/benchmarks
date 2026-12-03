@@ -1,0 +1,26 @@
+{
+  "name": "better-effect-benchmarks",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "format-check": "oxfmt --check .",
+    "format": "oxfmt .",
+    "lint": "oxlint --deny-warnings .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "rstest run",
+    "check": "pnpm format-check && pnpm lint && pnpm typecheck && pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@rstest/core": "0.12.6",
+    "@types/node": "24.19.4",
+    "oxfmt": "0.77.0",
+    "oxlint": "1.95.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.6.0"
+}
