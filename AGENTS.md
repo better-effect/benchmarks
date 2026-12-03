@@ -37,21 +37,13 @@ operator name and no operator address.
   Effect's repository or docs (ST-46).
 - Every better-effect sample uses only published or workspace-linked better-effect packages.
 
-## 5. Code
-
-- TypeScript only, ESM, erasable syntax only. Strict: no `any`, no non-null `!`, `import type` for
-  type-only imports, no `import * as`, no `export *`.
-- Every default is a named exported constant (CC-15).
-- Tests use rstest. The spec header holds the BDD text. Cover valid, invalid and exceptional paths.
-- Every dev dependency is pinned to an exact version and has a licence that DL-167 allows.
-
-## 6. Gate
+## 5. Gate
 
 In a fresh clone, run `pnpm install --frozen-lockfile` first. After that, the preflight is `pnpm check`
 (format-check, lint, typecheck, build, test). Run it before every push. CI runs the same script.
 Never weaken a gate to get green: ask a question on the issue.
 
-## 7. Merging
+## 6. Merging
 
 Follow the section "Cross-repo work" of effect's `docs/process.md` as it reads on effect `main` at
 merge time. That section is the only source of the merge route, and this file does not copy its
@@ -66,12 +58,12 @@ steps.
 - Once the `main` ruleset exists, `.github/**`, `AGENTS.md`, `CLAUDE.md` and the `package.json`
   scripts become risk paths too.
 
-## 8. Toolchain
+## 7. Toolchain
 
 `package.json` holds the pins: pnpm in `packageManager`, Node in `engines`, and TypeScript, oxfmt,
 oxlint and rstest in `devDependencies`. Use pnpm, and `pnpm dlx` in place of `npx`.
 
-## 9. Safety
+## 8. Safety
 
 - Work in this repository only. The issue is read and written in `better-effect/effect`.
 - No secrets in code, issues, comments or logs.
