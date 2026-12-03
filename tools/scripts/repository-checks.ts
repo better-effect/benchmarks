@@ -23,9 +23,10 @@ const TRIGGERS: readonly string[] = ['pull_request', 'push'];
 const GATE_BRANCHES = '[main]';
 const TOP_PERMISSIONS = 'contents: read';
 const FORBIDDEN = /\b(?:pull_request_target|secrets)\b/;
-/** A `uses` key at the start of a line, of a list item or inside a flow mapping. */
-const USES = /(?:^\s*(?:-\s+)?|[{,]\s*)(["']?)uses\1\s*:([^,}]*)/g;
-const PINNED = /@[0-9a-f]{40}$/;
+/** An action reference that ends in a full commit SHA. */
+const PINNED = /^\S+@[0-9a-f]{40}$/;
+/** The first line of a step that is a block mapping: a key and its colon. */
+const BLOCK_KEY = /^\s*(["']?)[\w-]+\1\s*:(?:\s|$)/;
 const INSTALL_COMMAND = 'pnpm install --frozen-lockfile';
 const CHECK_COMMAND = 'pnpm check';
 const STEP_BLOCKERS: readonly string[] = ['if', 'continue-on-error'];
@@ -174,6 +175,8 @@ const stepChunks = (lines: readonly string[]): readonly (readonly string[])[] =>
   return chunks;
 };
 
+const stepsOf = ({ body }: Job): readonly (readonly string[])[] => stepChunks(under(body, 'steps'));
+
 /** The inline script of a step. A script that goes on over more lines is no exact command. */
 const runOf = (step: readonly string[]): string => {
   const found = entry(step, 'run');
@@ -237,28 +240,43 @@ const forbiddenProblem = ({ lines }: Workflow): string | undefined => {
   return `remove pull_request_target and the secrets context from: ${offending.join(' | ')}`;
 };
 
-const usesOf = (lines: readonly string[]): readonly string[] =>
-  lines.flatMap((line) =>
-    Array.from(line.matchAll(USES), (match) => unquoted(withoutComment(match[2] ?? ''))),
-  );
+/** The action reference that a job or a step mapping names with its own `uses` key. */
+const referenceOf = (mapping: readonly string[]): readonly string[] => {
+  const found = entry(mapping, 'uses');
+  return found === undefined ? [] : [unquoted(written(found))];
+};
 
-const usesEmptyProblem = ({ lines }: Workflow): string | undefined =>
-  usesOf(lines).length > 0
+/** The action references of the workflow. Text inside a value, such as a script, is none. */
+const usesOf = ({ jobs }: Workflow): readonly string[] =>
+  jobs.flatMap((job) => [job.body, ...stepsOf(job)].flatMap(referenceOf));
+
+/** The steps written in a form whose keys this reader cannot see, such as a flow mapping. */
+const unreadStepsOf = ({ jobs }: Workflow): readonly string[] =>
+  jobs
+    .flatMap(stepsOf)
+    .filter(([head]) => head !== undefined && !BLOCK_KEY.test(head))
+    .map((step) => step.map((line) => line.trim()).join(' '));
+
+const usesEmptyProblem = (workflow: Workflow): string | undefined =>
+  usesOf(workflow).length > 0
     ? undefined
     : 'no uses: value was found, add the checkout and setup steps pinned to a commit SHA';
 
-const pinnedProblem = ({ lines }: Workflow): string | undefined => {
-  const loose = usesOf(lines).filter((value) => !PINNED.test(value));
-  if (loose.length === 0) return undefined;
-  return `uses: is not pinned to a commit SHA: ${loose.join(', ')}`;
+const pinnedProblem = (workflow: Workflow): string | undefined => {
+  const loose = usesOf(workflow)
+    .filter((value) => !PINNED.test(value))
+    .map((value) => `uses: is not pinned to a commit SHA: ${value}`);
+  const unread = unreadStepsOf(workflow).map(
+    (step) => `uses: cannot be checked, write this step as a block mapping: ${step}`,
+  );
+  const faults = [...loose, ...unread];
+  return faults.length === 0 ? undefined : faults.join('; ');
 };
 
 /** Whether a job always runs both commands, in order, and fails the run when one of them fails. */
-const enforcesGate = ({ body }: Job): boolean => {
-  if (hasAnyKey(body, JOB_BLOCKERS)) return false;
-  const runs = stepChunks(under(body, 'steps')).map((step) =>
-    hasAnyKey(step, STEP_BLOCKERS) ? '' : runOf(step),
-  );
+const enforcesGate = (job: Job): boolean => {
+  if (hasAnyKey(job.body, JOB_BLOCKERS)) return false;
+  const runs = stepsOf(job).map((step) => (hasAnyKey(step, STEP_BLOCKERS) ? '' : runOf(step)));
   const install = runs.indexOf(INSTALL_COMMAND);
   return install !== -1 && runs.indexOf(CHECK_COMMAND, install + 1) !== -1;
 };
